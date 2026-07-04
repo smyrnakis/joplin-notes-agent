@@ -1,0 +1,32 @@
+# --- Secrets: never commit these ---
+.env
+*.env
+!.env.example
+
+# --- Python virtual environment ---
+.venv/
+venv/
+env/
+
+# --- Semantic search index (regenerated locally via build_index.py) ---
+note_embeddings.npz
+*.npz
+
+# --- Python bytecode / caches ---
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Sentence-transformers / HuggingFace model cache, if placed in-repo ---
+.cache/
+models/
+
+# --- OS / editor cruft ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
