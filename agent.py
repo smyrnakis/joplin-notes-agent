@@ -17,8 +17,15 @@ load_dotenv()  # pull ANTHROPIC_API_KEY etc. from .env before clients are built
 from anthropic import Anthropic
 from colorama import init as colorama_init, Fore, Style
 
-from joplin_tools import search_notes, get_note, list_notebooks, list_recent_notes
-from semantic_search import semantic_search
+from help_text import get_help, help_screen, status_screen
+from joplin_tools import (
+    get_note,
+    list_all_notes,
+    list_notebooks,
+    list_recent_notes,
+    search_notes,
+)
+from semantic_search import build_index, semantic_search
 
 colorama_init(autoreset=True)
 
@@ -69,6 +76,14 @@ time I was annoyed about onboarding"), use semantic_search instead — it \
 finds notes that mean the same thing even with completely different wording.
 - When you do answer, mention which note title(s) the information came from.
 - Be concise. This is a personal notes lookup tool, not an essay generator.
+- If the question is about YOU rather than about the notes — what you can \
+do, how you search, how to rebuild the index, why you couldn't find \
+something, what a setting does — call get_help and answer from what it \
+returns. Never call search_notes for these; the answer is not in the \
+user's notes, and never invent a command or setting that get_help didn't \
+mention. Reply in your own words rather than pasting the whole screen \
+back, and point at the exact command that helps (e.g. `reindex`, \
+`status`, `help index`).
 - If a tool result contains an "error" field, don't repeat the exact same \
 call again — the id or query was wrong, not transient. Try a different id, \
 a different search, or tell the user plainly that you couldn't find it.
@@ -157,6 +172,36 @@ TOOLS = [
         },
     },
     {
+        "name": "get_help",
+        "description": (
+            "Look up how this agent itself works: what it can do, how its "
+            "three search modes differ, the state of the semantic index and "
+            "how to rebuild it, current settings, and fixes for common "
+            "failures. Call this for any question about the agent rather "
+            "than about the contents of the notes — never search_notes for "
+            "those. Returns the same reference text the user sees when they "
+            "type `help`, so everything in it is accurate."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "topic": {
+                    "type": "string",
+                    "description": (
+                        "Which section to read: 'overview' (what the agent "
+                        "does, example questions, commands), 'search' (how "
+                        "keyword vs meaning vs recency search differ), "
+                        "'index' (the semantic index and rebuilding it), "
+                        "'config' (current settings and tuning knobs), "
+                        "'trouble' (common failures and fixes), or 'status' "
+                        "(live check: is Joplin reachable, is the index "
+                        "stale). Defaults to 'overview'."
+                    ),
+                }
+            },
+        },
+    },
+    {
         "name": "get_note",
         "description": (
             "Fetch the full body and metadata of one specific note by its id. "
@@ -196,6 +241,12 @@ def run_tool(name: str, tool_input: dict):
             return list_recent_notes(days=tool_input.get("days", 7))
         if name == "semantic_search":
             return semantic_search(tool_input["query"], top_k=tool_input.get("top_k", 5))
+        if name == "get_help":
+            return {
+                "help_text": get_help(
+                    tool_input.get("topic", "overview"), MODEL, MAX_ITERATIONS
+                )
+            }
         if name == "get_note":
             return get_note(tool_input["note_id"])
         return {"error": f"unknown tool '{name}'"}
@@ -243,13 +294,65 @@ def ask_agent(user_question: str) -> str:
     return "Hit the iteration limit before finishing — try a narrower question."
 
 
+def run_reindex():
+    """
+    Rebuild the semantic index without leaving the REPL. This blocks for a
+    few minutes on a large archive, so it confirms first — and it re-embeds
+    everything, since the index format has no notion of an incremental
+    update.
+    """
+    print(
+        f"{Style.DIM}  Rebuilding re-embeds every note locally and can take "
+        f"a few minutes.{Style.NORMAL}"
+    )
+    if input(f"{Fore.GREEN}  proceed? [y/N] {Fore.RESET}").strip().lower() not in {
+        "y",
+        "yes",
+    }:
+        print("  Cancelled.\n")
+        return
+
+    try:
+        print("  Fetching every note from Joplin...")
+        notes = list_all_notes()
+        print(f"  Got {len(notes):,} notes. Embedding...")
+        count = build_index(notes)
+        print(f"  Done. Indexed {count:,} notes.\n")
+    except Exception as e:
+        print(f"{Fore.RED}  Reindex failed: {e}{Fore.RESET}")
+        print(f"{Style.DIM}  See `help trouble`.{Style.NORMAL}\n")
+
+
+def handle_command(question: str) -> bool:
+    """
+    Intercept the REPL's own commands before they reach the model. Doing
+    this locally keeps them instant and free, and means the agent can never
+    invent a command that doesn't exist. Returns True if handled.
+    """
+    command, _, argument = question.lower().partition(" ")
+    command = command.lstrip("/")
+
+    if command in {"help", "?"}:
+        print(render_markdown_ansi(help_screen(argument, MODEL, MAX_ITERATIONS)))
+        return True
+    if command == "status":
+        print(render_markdown_ansi(status_screen(MODEL, MAX_ITERATIONS)))
+        return True
+    if command == "reindex":
+        run_reindex()
+        return True
+    return False
+
+
 def main():
-    print("Hi! I'm your very own Joplin notes agent 😁 \nAsk about anything in your archive, or 'quit' to exit.\n")
+    print("Hi! I'm your very own Joplin notes agent 😁 \nAsk about anything in your archive, 'help' to see what I can do, or 'quit' to exit.\n")
     while True:
         question = input(f"{Fore.GREEN}you> {Fore.RESET}").strip()
         if question.lower() in {"quit", "exit"}:
             break
         if not question:
+            continue
+        if handle_command(question):
             continue
         answer = ask_agent(question)
         print(f"\n{Fore.MAGENTA}agent>{Fore.RESET} {render_markdown_ansi(answer)}\n")

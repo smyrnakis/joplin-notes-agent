@@ -52,6 +52,7 @@ directory.
 ```
 joplin_tools.py     <- talks to Joplin's local Data API (the only Joplin-aware file)
 agent.py             <- the ReAct loop: reason -> call a tool -> observe -> repeat
+help_text.py         <- the agent's self-knowledge: help screens + live status
 semantic_search.py   <- local embedding-based search (meaning, not keywords)
 build_index.py        <- one-time/occasional script that builds the semantic index
 joplin.ps1            <- run-anywhere launcher (activates the venv, runs the agent)
@@ -160,6 +161,47 @@ Watch the `[step N] tool_name(...)` lines print as it works — that's the
 ReAct loop happening in real time: it searches first, reads the most
 promising note, and only then answers.
 
+## Built-in help: `help`, `status`, `reindex`
+
+The agent can explain itself, so you don't have to come back to this README
+mid-session. Three commands are handled locally, before the question ever
+reaches the model — instant, free, and they can't hallucinate a command
+that doesn't exist:
+
+| Command | What you get |
+|---|---|
+| `help` | One screen: what it does, example questions for each search mode, the command list |
+| `help search` | Keyword vs. meaning vs. recency — and how to phrase a question to steer between them |
+| `help index` | What the semantic index is, its current state, and when a rebuild is actually needed |
+| `help config` | Every setting with its **currently active** value, not just its name |
+| `help trouble` | The four real failure modes and their fixes |
+| `status` | Live check: is Joplin reachable, how many notebooks, how stale is the index, are the keys set |
+| `reindex` | Rebuild the semantic index in place (confirms first, then blocks for a few minutes) |
+
+`status` is the one worth knowing about. It compares the index file's
+timestamp against Joplin's newest notes and tells you how far it has
+drifted — turning "is my index current?" from a guess into a number:
+
+```
+  Semantic index   note_embeddings.npz  found
+                   1,475 notes · built 2026-07-04 (27 days ago) · 4.6 MB
+                   35 notes changed since — run `reindex`
+```
+
+That check is cheap: notes come back newest-first, so it stops at the first
+one older than the index — usually a single request. No key or token
+material is ever printed, only whether each is set, for the same reason
+`joplin_tools.py` redacts tokens from error messages.
+
+**Fuzzily phrased questions work too.** "How do you operate?", "why can't
+you find my note?", "how do I rebuild the index?" won't exact-match a
+command, so the model reaches for a `get_help` tool that reads the *same*
+strings `help` prints. One source of truth in `help_text.py`, two
+consumers — so the agent's self-description can't drift from its actual
+behaviour. The system prompt tells it to use `get_help` for questions about
+itself and never `search_notes`, which would otherwise send it hunting
+through your archive for the word "help".
+
 ## Run from anywhere (type `joplin` in any terminal)
 
 `joplin.ps1` activates the venv and runs the agent regardless of which
@@ -260,8 +302,11 @@ instead of title-guessing. See Anthropic's
 [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)
 for the broader design philosophy this follows.
 
-`MAX_ITERATIONS` was bumped from 6 to 7 to leave room for the extra
-`list_notebooks` step on questions that need it.
+`MAX_ITERATIONS` is **12**, raised from the original 6 to leave room for the
+extra steps these upgrades add — a `list_notebooks` call to find the right
+notebook, a second search when the first comes up empty, and a `get_note`
+on each of the notes worth reading in full. `help config` prints the value
+currently in effect.
 
 ## Running it again (after reboot, or day-to-day)
 

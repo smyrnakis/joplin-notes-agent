@@ -91,9 +91,22 @@ def list_notebooks() -> list[dict]:
     List every notebook (folder) by id and title. Used to scope a search
     when the question clearly points to one area of the archive. Note:
     these are FOLDER ids, never valid input to get_note().
+
+    Pages through the endpoint: Joplin caps /folders at 100 per response,
+    so reading only the first page would silently hide every notebook past
+    that — and the agent would never scope a search to one of them.
     """
-    data = _get("/folders", {"fields": "id,title,parent_id"})
-    return data.get("items", [])
+    results = []
+    page = 1
+    while True:
+        data = _get(
+            "/folders",
+            {"fields": "id,title,parent_id", "limit": 100, "page": page},
+        )
+        results.extend(data.get("items", []))
+        if not data.get("has_more"):
+            return results
+        page += 1
 
 
 def list_recent_notes(days: int = 7, limit: int = 20) -> list[dict]:
@@ -137,6 +150,38 @@ def list_recent_notes(days: int = 7, limit: int = 20) -> list[dict]:
         page += 1
 
     return results
+
+
+def count_notes_changed_since(cutoff_ms: int, max_pages: int = 40) -> tuple[int, bool]:
+    """
+    Count notes updated after `cutoff_ms`, used to tell you how far the
+    semantic index has drifted from the live archive.
+
+    Cheap in the normal case: notes come back newest-first, so we stop at
+    the first one older than the cutoff — usually a single request. Returns
+    (count, exact); exact is False if we hit `max_pages` first, in which
+    case the count is a lower bound rather than the true number.
+    """
+    count = 0
+    for page in range(1, max_pages + 1):
+        data = _get(
+            "/notes",
+            {
+                "fields": "id,updated_time",
+                "order_by": "updated_time",
+                "order_dir": "DESC",
+                "limit": 100,
+                "page": page,
+            },
+        )
+        items = data.get("items", [])
+        for n in items:
+            if n.get("updated_time", 0) < cutoff_ms:
+                return count, True
+            count += 1
+        if not data.get("has_more"):
+            return count, True
+    return count, False
 
 
 def list_all_notes() -> list[dict]:
