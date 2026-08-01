@@ -52,6 +52,47 @@ Your notes stay local except for the text of the question and the retrieved
 excerpts, which go to the model API like any normal request. Embedding and
 indexing happen entirely on your machine.
 
+### Voice interface (default — `joplin`, `python voice_mvp.py`)
+
+```mermaid
+flowchart TD
+    ENTER["Enter to speak<br/>(or just type)"] --> REC["record_until_enter()<br/>mic capture via sounddevice"]
+    REC --> STT["Deepgram Nova-3<br/>speech-to-text + keyterm prompting"]
+    STT --> Q["Transcribed question"]
+ 
+    Q --> LOOP["ask_agent() — ReAct loop<br/>reason to tool call to observe, repeat"]
+    LOOP -->|tool_use| TOOLS{"list_notebooks / search_notes /<br/>list_recent_notes / semantic_search /<br/>get_note / get_help"}
+    TOOLS --> JT["joplin_tools.py"]
+    JT --> JD["Joplin Data API<br/>Web Clipper, localhost:41184"]
+    JD --> LOOP
+    TOOLS --> SS["semantic_search.py<br/>reads note_embeddings.npz"]
+    SS --> LOOP
+    LOOP -->|messages.create| CL["Anthropic API<br/>AGENT_MODEL"]
+    CL --> LOOP
+ 
+    LOOP --> ANS["Final answer text"]
+    ANS --> FLAT["to_speakable()<br/>strips Markdown, expands URLs"]
+    FLAT --> TTS["Deepgram Aura-2<br/>text-to-speech, streamed"]
+    TTS --> SPK["Speakers"]
+    ANS --> PRINT["Full answer also printed<br/>(unabridged, with URLs)"]
+```
+
+### Text-only REPL (`joplin --text`, `python agent.py`)
+
+```mermaid
+flowchart TD
+    U["you&gt; typed question"] --> LOOP["agent.py — ReAct loop<br/>reason to tool call to observe, repeat"]
+    LOOP -->|tool_use| TOOLS{"list_notebooks / search_notes /<br/>list_recent_notes / semantic_search /<br/>get_note / get_help"}
+    TOOLS --> JT["joplin_tools.py"]
+    JT --> JD["Joplin Data API<br/>Web Clipper, localhost:41184"]
+    JD --> LOOP
+    TOOLS --> SS["semantic_search.py<br/>reads note_embeddings.npz<br/>built by build_index.py"]
+    SS --> LOOP
+    LOOP -->|messages.create| CL["Anthropic API<br/>AGENT_MODEL"]
+    CL --> LOOP
+    LOOP --> OUT["Answer rendered in terminal<br/>colorama + Markdown to ANSI"]
+```
+
 ## Quickstart
 
 Needs **Python 3.10+**, the **Joplin desktop app** running, and an
