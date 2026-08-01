@@ -25,13 +25,24 @@ import time
 import wave
 
 import numpy as np
-import sounddevice as sd
 from colorama import init as colorama_init, Fore, Style
 from dotenv import load_dotenv
 
 load_dotenv()
 
-from deepgram import DeepgramClient
+try:
+    import sounddevice as sd
+    from deepgram import DeepgramClient
+except ImportError as e:
+    # This is the default entry point via `joplin`, so a text-only install
+    # lands here first. Say which install is missing rather than opening
+    # with a traceback from inside a package the user never mentioned.
+    sys.exit(
+        f"The voice interface needs a package that isn't installed ({e.name}).\n"
+        "  pip install -r requirements-voice.txt\n"
+        "\n"
+        "Or use the text-only agent:  python agent.py   (joplin --text)"
+    )
 
 # Imported, not modified — the same entry point the text REPL uses.
 from agent import ask_agent, handle_command, render_markdown_ansi
@@ -285,8 +296,8 @@ def handle_turn(question: str, stt_seconds: float = 0.0, say_it: bool = True) ->
 
 
 def main() -> None:
-    print("Voice notes agent (Tier 1 — push to talk).")
-    print(f"{Style.DIM}Enter to speak, or type a question. 'quit' to exit.{Style.NORMAL}\n")
+    print("Voice notes agent (Enter to speak, Enter to stop).")
+    print(f"{Style.DIM}Or type a question instead. 'quit' to exit.{Style.NORMAL}\n")
 
     while True:
         try:

@@ -41,7 +41,7 @@ semantic_search.py  local embedding search — meaning, not keywords
 help_text.py        the agent's self-knowledge: help screens + live status
 service_status.py   API error messages, token spend, Deepgram credit
 build_index.py      builds the semantic index (run occasionally)
-joplin.ps1          run-anywhere launcher
+joplin.ps1          run-anywhere launcher (voice by default, --text for the REPL)
 
 voice_mvp.py        the voice front-end: mic -> STT -> agent -> TTS -> speakers
 voice_check.py      audio diagnostic — run this first if the mic misbehaves
@@ -100,7 +100,7 @@ mic → Nova-3 (speech-to-text) → the same agent loop → Aura-2 (text-to-spee
 
 ```powershell
 pip install -r requirements-voice.txt
-python voice_mvp.py
+python voice_mvp.py          # or just `joplin`, once set up below
 ```
 
 Press Enter to start recording, Enter again to stop. Or just type the
@@ -262,8 +262,14 @@ once the model is cached.
 
 ## Run from anywhere
 
-`joplin.ps1` activates the venv and runs the agent from any directory. To get
-a plain `joplin` command, add a function to your PowerShell profile:
+`joplin.ps1` activates the venv and runs the agent from any directory:
+
+| | |
+|---|---|
+| `joplin` | Voice interface — Enter to speak, Enter to stop |
+| `joplin --text` | Text-only REPL; no microphone or Deepgram key needed |
+
+To get a plain `joplin` command, add a function to your PowerShell profile:
 
 ```powershell
 if (-not (Test-Path $PROFILE)) { New-Item -ItemType File -Path $PROFILE -Force }
