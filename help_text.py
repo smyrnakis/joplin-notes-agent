@@ -17,6 +17,7 @@ zero display width, so the aligned columns below survive rendering.
 """
 
 import os
+import textwrap
 from datetime import datetime, timezone
 
 import numpy as np
@@ -27,6 +28,7 @@ from joplin_tools import (
     list_notebooks,
 )
 from semantic_search import EMBEDDING_MODEL, INDEX_PATH
+from service_status import deepgram_balance, session_usage_summary
 
 TOPICS = ("search", "index", "config", "trouble")
 
@@ -338,8 +340,28 @@ def status_screen(model: str, max_iterations: int) -> str:
     lines.append(f"    Embedding model  {EMBEDDING_MODEL}")
     lines.append("")
 
-    for var in ("ANTHROPIC_API_KEY", "JOPLIN_TOKEN"):
+    # Paid services. The two providers genuinely differ in what they will
+    # tell you, and the labels say so rather than implying both are balances:
+    # Deepgram publishes remaining credit, Anthropic publishes nothing on the
+    # standard API, so its figure is this process's own metered spend.
+    lines.append(f"    Anthropic spend  {session_usage_summary(model)}")
+    lines.append("                     this session only — Anthropic exposes")
+    lines.append("                     no balance on the standard API")
+    for wrapped in textwrap.wrap(
+        f"Deepgram credit  {deepgram_balance()}",
+        width=56,
+        initial_indent="    ",
+        subsequent_indent="                     ",
+    ):
+        lines.append(wrapped)
+    lines.append("")
+
+    for var in ("ANTHROPIC_API_KEY", "JOPLIN_TOKEN", "DEEPGRAM_API_KEY"):
         lines.append(f"    {var:<18} {'set' if os.environ.get(var) else 'MISSING'}")
+    # Optional: only used by `status` to read the balance above, so its
+    # absence is a missing feature rather than a broken configuration.
+    admin = "set" if os.environ.get("DEEPGRAM_ADMIN_KEY") else "not set (optional)"
+    lines.append(f"    {'DEEPGRAM_ADMIN_KEY':<18} {admin}")
 
     return "\n".join(lines) + "\n"
 

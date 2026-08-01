@@ -1,0 +1,6 @@
+# Everything in the text agent, plus the voice interface.
+#   pip install -r requirements-voice.txt
+-r requirements.txt
+
+deepgram-sdk>=7.0.0
+sounddevice>=0.5.0

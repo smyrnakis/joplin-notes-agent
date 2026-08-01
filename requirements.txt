@@ -4,3 +4,7 @@ colorama>=0.4.6
 sentence-transformers>=3.0.0
 numpy>=1.26.0
 python-dotenv>=1.0.0
+
+# The voice interface needs two more packages — install requirements-voice.txt
+# instead of this file if you want it. Kept separate so a text-only setup
+# doesn't pull in an audio stack it will never call.

@@ -21,7 +21,6 @@ of those exact words.
 import os
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 
 EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 INDEX_PATH = os.environ.get("SEMANTIC_INDEX_PATH", "note_embeddings.npz")
@@ -31,9 +30,23 @@ MAX_EMBED_CHARS = 4000  # cap per-note input so indexing stays fast
 _model = None  # loaded lazily so importing this file doesn't load the model
 
 
-def _get_model() -> SentenceTransformer:
+def _get_model() -> "SentenceTransformer":  # noqa: F821 - imported lazily below
     global _model
     if _model is None:
+        # Quiet the Hugging Face download/weight-loading progress bars before
+        # the import reads them. They are harmless, but the deferred import
+        # means they now appear mid-conversation — a progress bar unspooling
+        # between a spoken question and its answer looks like a malfunction.
+        os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+        os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
+
+        # Imported here, not at module scope: `sentence_transformers` drags in
+        # torch, which costs ~10s of process startup. Most questions never
+        # reach semantic search, and the voice front-end pays that delay as
+        # dead air before it can even listen. Deferring it means only the
+        # first semantic_search() call waits.
+        from sentence_transformers import SentenceTransformer
+
         # First call downloads the model (~80MB) and caches it locally.
         _model = SentenceTransformer(EMBEDDING_MODEL)
     return _model

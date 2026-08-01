@@ -24,6 +24,10 @@ __pycache__/
 .cache/
 models/
 
+# --- Recorded audio samples from voice_check.py ---
+*.wav
+*.mp3
+
 # --- OS / editor cruft ---
 .DS_Store
 Thumbs.db

@@ -9,6 +9,7 @@ repeat, capped at MAX_ITERATIONS, until the model decides it's done.
 import json
 import os
 import re
+import sys
 
 from dotenv import load_dotenv
 
@@ -26,11 +27,19 @@ from joplin_tools import (
     search_notes,
 )
 from semantic_search import build_index, semantic_search
+from service_status import explain, record_usage
 
 colorama_init(autoreset=True)
 
 MODEL = os.environ.get("AGENT_MODEL", "claude-haiku-4-5-20251001")
 MAX_ITERATIONS = 12  # hard cap — never let the loop run unbounded
+
+if not os.environ.get("ANTHROPIC_API_KEY"):
+    raise SystemExit(
+        "ANTHROPIC_API_KEY is not set. Copy .env.example to .env and fill it "
+        "in — see README.md. (Without it the SDK fails with a less obvious "
+        "error deeper in the stack.)"
+    )
 
 client = Anthropic()  # reads ANTHROPIC_API_KEY from the environment
 
@@ -116,7 +125,7 @@ TOOLS = [
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Search keywords, e.g. 'CERN contract dates'",
+                    "description": "Search keywords, e.g. 'CERN network setup'",
                 },
                 "notebook": {
                     "type": "string",
@@ -259,13 +268,24 @@ def ask_agent(user_question: str) -> str:
     messages = [{"role": "user", "content": user_question}]
 
     for step in range(1, MAX_ITERATIONS + 1):
-        response = client.messages.create(
-            model=MODEL,
-            max_tokens=1024,
-            system=SYSTEM_PROMPT,
-            tools=TOOLS,
-            messages=messages,
-        )
+        try:
+            response = client.messages.create(
+                model=MODEL,
+                max_tokens=1024,
+                system=SYSTEM_PROMPT,
+                tools=TOOLS,
+                messages=messages,
+            )
+        except Exception as e:
+            # An expired key, an empty credit balance or a dropped connection
+            # shouldn't dump a traceback into a conversation — the three have
+            # completely different fixes, and explain() says which is which.
+            return f"I couldn't reach the model. {explain(e)}"
+
+        # Token counts for the `status` screen. Anthropic exposes no credit
+        # balance on the standard API, so tallying what this process spent is
+        # the only honest cost figure available.
+        record_usage(response.usage)
         messages.append({"role": "assistant", "content": response.content})
 
         if response.stop_reason != "tool_use":
@@ -345,9 +365,21 @@ def handle_command(question: str) -> bool:
 
 
 def main():
+    # Windows defaults stdout to cp1252 when it isn't a terminal, so piping
+    # or redirecting output used to die on the emoji below with a
+    # UnicodeEncodeError before a single answer was printed. Ask for UTF-8
+    # and degrade to '?' rather than crashing on anything it still can't map.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     print("Hi! I'm your very own Joplin notes agent 😁 \nAsk about anything in your archive, 'help' to see what I can do, or 'quit' to exit.\n")
     while True:
-        question = input(f"{Fore.GREEN}you> {Fore.RESET}").strip()
+        try:
+            question = input(f"{Fore.GREEN}you> {Fore.RESET}").strip()
+        except EOFError:
+            # Piped input ran out (`echo "..." | python agent.py`). That's a
+            # normal end of session, not a failure worth a traceback.
+            break
         if question.lower() in {"quit", "exit"}:
             break
         if not question:
