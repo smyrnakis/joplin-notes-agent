@@ -12,6 +12,10 @@ wired up directly, with the failure modes left in view.
 
 Licensed under the MIT License (see `LICENSE`).
 
+<video src="./assets/joplin-notes-agent-demo.mp4" controls></video>
+
+---
+
 ## What it does
 
 - **Answers questions from your archive** — it searches first and reads the
