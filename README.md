@@ -12,7 +12,7 @@ wired up directly, with the failure modes left in view.
 
 Licensed under the MIT License (see `LICENSE`).
 
-<video src="./assets/joplin-notes-agent-demo.mp4" controls></video>
+[![Joplin Notes Agent demo](./assets/joplin-notes-agent-demo.gif)](./assets/joplin-notes-agent-demo.mp4)
 
 ---
 
