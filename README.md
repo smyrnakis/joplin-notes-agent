@@ -109,8 +109,8 @@ cd joplin-notes-agent
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 
-pip install -r requirements.txt          # text only
-# pip install -r requirements-voice.txt  # ...or this, to include voice
+pip install -r requirements-voice.txt      # to include voice
+# pip install -r requirements.txt          # or this for text only
 
 Copy-Item .env.example .env              # then fill in your keys
 python build_index.py                    # optional, enables semantic search
